@@ -16,6 +16,8 @@ import {
   History,
   Trash2,
   Wallet,
+  Printer,
+  FileText,
 } from "lucide-react";
 
 import db from "../database/localDb";
@@ -96,6 +98,8 @@ export default function ShopDashboard() {
   const [deletingId, setDeletingId] = useState(null);
 
   const [showForm, setShowForm] = useState(false);
+  const [showReceipt, setShowReceipt] = useState(false);
+
   const [adjustmentType, setAdjustmentType] = useState("ADD");
   const [form, setForm] = useState(emptyForm);
 
@@ -300,7 +304,6 @@ export default function ShopDashboard() {
   }
 
   // HIDE HISTORY CARD ONLY
-  // Unpaid, Total Added and Total Subtracted will NOT change.
   async function handleDeleteAdjustment(item) {
     const confirmed = window.confirm(
       `Remove this ${item.adjustment_type === "ADD" ? "Added" : "Subtracted"} history from the list?\n\nYour Unpaid balance and financial totals will remain unchanged.`
@@ -319,13 +322,13 @@ export default function ShopDashboard() {
         throw new Error("This history record no longer exists.");
       }
 
-      // Only hide this record from the history list.
-      // Do not delete it and do not update the shop balance.
       await db.adjustments.update(item.id, {
         hidden_from_history: true,
       });
 
-      setNotice("History card removed. Financial balances are unchanged.");
+      setNotice(
+        "History card removed. Financial balances are unchanged."
+      );
 
       await loadDashboard();
     } catch (err) {
@@ -336,8 +339,7 @@ export default function ShopDashboard() {
     }
   }
 
-  // FINANCIAL TOTALS: CALCULATE FROM ALL RECORDS
-  // Hidden history records are included so totals never decrease.
+  // FINANCIAL TOTALS
   const totalAdded = adjustments
     .filter((item) => item.adjustment_type === "ADD")
     .reduce((sum, item) => sum + Number(item.amount || 0), 0);
@@ -356,6 +358,11 @@ export default function ShopDashboard() {
   const whatsappLink = getWhatsAppLink(
     shop?.whatsapp_number || shop?.phone
   );
+
+  // PRINT RECEIPT
+  function handlePrintReceipt() {
+    window.print();
+  }
 
   // LOADING
   if (loading && !shop) {
@@ -448,7 +455,6 @@ export default function ShopDashboard() {
           </div>
         </div>
 
-        {/* RIGHT SIDE: UNPAID BALANCE */}
         <div className="shop-profile-right">
 
           <div className="shop-profile-unpaid">
@@ -496,6 +502,14 @@ export default function ShopDashboard() {
           Subtract Balance
         </button>
 
+        <button
+          className="shop-action-button"
+          onClick={() => setShowReceipt(true)}
+        >
+          <FileText size={18} />
+          Generate Receipt
+        </button>
+
       </div>
 
       {/* ADJUSTMENT HISTORY */}
@@ -530,7 +544,7 @@ export default function ShopDashboard() {
           </div>
 
           <div>
-            <span>Total Recieved</span>
+            <span>Total Received</span>
             <strong>{formatMoney(totalSubtracted)}</strong>
           </div>
 
@@ -601,7 +615,6 @@ export default function ShopDashboard() {
                     </span>
                   </div>
 
-                  {/* REMOVE HISTORY CARD */}
                   <button
                     type="button"
                     className="history-delete-button"
@@ -624,6 +637,150 @@ export default function ShopDashboard() {
 
         </div>
       </section>
+
+      {/* RECEIPT MODAL */}
+      {showReceipt && (
+        <div className="receipt-modal-overlay">
+
+          <div className="receipt-modal">
+
+            <div className="receipt-actions no-print">
+
+              <button onClick={handlePrintReceipt}>
+                <Printer size={17} />
+                Print / Save PDF
+              </button>
+
+              <button onClick={() => setShowReceipt(false)}>
+                <X size={18} />
+                Close
+              </button>
+
+            </div>
+
+            <div className="receipt-content">
+
+              {/* RECEIPT HEADER */}
+              <div className="receipt-header">
+                <h1>RAYANI CONE COSMETICS BEAUTY</h1>
+                <p>SHOP ACCOUNT STATEMENT</p>
+                <hr />
+              </div>
+
+              {/* SHOP DETAILS */}
+              <div className="receipt-shop-details">
+
+                <h2>{shop.shop_name}</h2>
+
+                <p>
+                  <strong>Owner:</strong>{" "}
+                  {shop.owner_name || "Not specified"}
+                </p>
+
+                <p>
+                  <strong>Phone:</strong>{" "}
+                  {shop.phone || "Not specified"}
+                </p>
+
+                <p>
+                  <strong>Area:</strong>{" "}
+                  {shop.area_name || "Not specified"}
+                </p>
+
+                <p>
+                  <strong>Address:</strong>{" "}
+                  {shop.address || "Not specified"}
+                </p>
+
+                <p>
+                  <strong>Receipt Date:</strong>{" "}
+                  {new Date().toLocaleDateString("en-PK")}
+                </p>
+
+              </div>
+
+              {/* CURRENT UNPAID BALANCE */}
+              <div className="receipt-balance">
+
+                <span>CURRENT TOTAL UNPAID</span>
+
+                <strong>{formatMoney(totalUnpaid)}</strong>
+
+              </div>
+
+              {/* BALANCE ADJUSTMENT HISTORY */}
+              <h3 className="receipt-history-title">
+                Balance Adjustment History
+              </h3>
+
+              {visibleAdjustments.length === 0 ? (
+                <p className="receipt-empty">
+                  No balance adjustment history found.
+                </p>
+              ) : (
+                <table className="receipt-table">
+
+                  <thead>
+                    <tr>
+                      <th>Date</th>
+                      <th>Type</th>
+                      <th>Reason</th>
+                      <th>Amount</th>
+                    </tr>
+                  </thead>
+
+                  <tbody>
+
+                    {visibleAdjustments.map((item) => (
+                      <tr key={item.operation_id || item.id}>
+
+                        <td>
+                          {new Date(
+                            item.adjustment_date
+                          ).toLocaleDateString("en-PK")}
+                        </td>
+
+                        <td>
+                          {item.adjustment_type === "ADD"
+                            ? "Added"
+                            : "Received"}
+                        </td>
+
+                        <td>
+                          {item.reason || "-"}
+                        </td>
+
+                        <td>
+                          {formatMoney(item.amount)}
+                        </td>
+
+                      </tr>
+                    ))}
+
+                  </tbody>
+
+                </table>
+              )}
+
+              {/* RECEIPT FOOTER */}
+              <div className="receipt-footer">
+
+                <hr />
+
+                <p>Thank you for your business!</p>
+
+                <small>
+                  Generated by Rayani Cone Cosmetics Beauty Management System
+                </small>
+
+              </div>
+
+            </div>
+
+          </div>
+
+        </div>
+      )}
 
       {/* ADD / SUBTRACT MODAL */}
       {showForm && (
